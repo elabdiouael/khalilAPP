@@ -11,10 +11,12 @@ import {
   type Result,
   type Source,
 } from "../lib/image";
+import { LangSwitch, useT, type Dict } from "../lib/i18n";
 import type { Limits } from "../lib/rules";
+import AnimatedWords, { split } from "./AnimatedWords";
 import CornerEditor from "./CornerEditor";
 import FolderTool from "./FolderTool";
-import Guilloche from "./Guilloche";
+import HoloCard from "./HoloCard";
 import LimitsPanel, { useLimits } from "./LimitsPanel";
 
 const formatBytes = (n: number) =>
@@ -22,42 +24,40 @@ const formatBytes = (n: number) =>
 
 const isFull = (quad: Quad) => quad.every((p, i) => p.x === FULL[i].x && p.y === FULL[i].y);
 
-function warningsFor(result: Result, limits: Limits): string[] {
+function warningsFor(result: Result, limits: Limits, t: Dict): string[] {
   const list: string[] = [];
-  if (!result.fits)
-    list.push(`لم يمكن النزول تحت ${limits.maxKB} KB بهذه المقاسات. كبّر الحجم المسموح أو صغّر أقل عرض وطول.`);
-  if (result.upscaled)
-    list.push("الجزء المختار أصغر من أقل مقاس مطلوب فتم تكبيره، وقد تظهر الكتابة غير واضحة. صوّر الجواز من مسافة أقرب.");
-  if (result.padded)
-    list.push("شكل الصورة طويل جدًا فأضيفت حواف بيضاء. اضبط الزوايا على صفحة الجواز فقط.");
-  if (result.quality.blurry) list.push("الصورة تبدو ضبابية. ثبّت الهاتف وأعد التصوير.");
-  if (result.quality.glare) list.push("توجد بقعة بيضاء قد تكون انعكاس ضوء. أبعد الجواز عن المصباح وأعد التصوير.");
-  if (result.quality.dark) list.push("الصورة داكنة. أعد التصوير في ضوء النهار.");
+  if (!result.fits) list.push(t.notFit(limits.maxKB));
+  if (result.upscaled) list.push(t.upscaled);
+  if (result.padded) list.push(t.padded);
+  if (result.quality.blurry) list.push(t.blurry);
+  if (result.quality.glare) list.push(t.glare);
+  if (result.quality.dark) list.push(t.dark);
   return list;
 }
 
 type Mode = "single" | "folder";
 
 export default function PassportTool() {
+  const { t, lang } = useT();
   const { limits, drafts, update, reset } = useLimits();
   const [mode, setMode] = useState<Mode>("single");
 
   return (
     <main>
       <header>
-        <h1>صورك بالمقاس المطلوب</h1>
-        <p>
-          اختر صورة واحدة أو مجلدًا كاملًا، وحدّد المقاسات بنفسك. تحصل على صور JPG جاهزة للرفع، ولا تغادر الصور
-          جهازك.
-        </p>
+        <LangSwitch />
+        <h1 key={lang}>
+          <AnimatedWords words={split(t.title)} />
+        </h1>
+        <p>{t.intro}</p>
       </header>
 
-      <div className="modes" role="group" aria-label="طريقة العمل">
+      <div className="modes" role="group" aria-label={t.modesLabel}>
         <button type="button" aria-pressed={mode === "single"} onClick={() => setMode("single")}>
-          صورة واحدة
+          {t.single}
         </button>
         <button type="button" aria-pressed={mode === "folder"} onClick={() => setMode("folder")}>
-          مجلد كامل
+          {t.folder}
         </button>
       </div>
 
@@ -66,11 +66,11 @@ export default function PassportTool() {
       {mode === "single" ? <SingleTool limits={limits} /> : <FolderTool limits={limits} />}
 
       <section className="checks">
-        <h2>تأكد بنفسك قبل الرفع</h2>
+        <h2>{t.checksTitle}</h2>
         <ul>
-          <li>كل البيانات ظاهرة، والسطران أسفل الصفحة كاملان.</li>
-          <li>لا ظلال ولا طيات ولا انعكاس ضوء فوق الكتابة.</li>
-          <li>الصورة أصلية. يضبط الموقع القصّ والاتجاه والمقاس والحجم فقط، ولا يعدّل الألوان أو البيانات.</li>
+          {t.checks.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
         </ul>
       </section>
     </main>
@@ -78,6 +78,9 @@ export default function PassportTool() {
 }
 
 function SingleTool({ limits }: { limits: Limits }) {
+  const { t } = useT();
+  const text = useRef(t);
+  text.current = t;
   const [source, setSource] = useState<Source | null>(null);
   const [quad, setQuad] = useState<Quad>(FULL);
   const [result, setResult] = useState<(Result & { url: string }) | null>(null);
@@ -102,7 +105,7 @@ function SingleTool({ limits }: { limits: Limits }) {
       setSource(next);
     } catch {
       if (ticket === latest.current)
-        setError("تعذّر فتح هذا الملف. اختر صورة JPG أو PNG أو HEIC أو WebP.");
+        setError(text.current.openError);
     } finally {
       if (ticket === latest.current) setLoading(false);
     }
@@ -128,7 +131,7 @@ function SingleTool({ limits }: { limits: Limits }) {
       } catch {
         if (!cancelled) {
           setResult(null);
-          setError("تعذّر تجهيز الصورة. أعد اختيارها أو جرّب صورة أخرى.");
+          setError(text.current.adaptError);
         }
       } finally {
         if (!cancelled) setWorking(false);
@@ -143,7 +146,7 @@ function SingleTool({ limits }: { limits: Limits }) {
   const url = result?.url;
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
 
-  const warnings = result ? warningsFor(result, limits) : [];
+  const warnings = result ? warningsFor(result, limits, t) : [];
 
   return (
     <div
@@ -179,28 +182,11 @@ function SingleTool({ limits }: { limits: Limits }) {
       )}
 
       {!source ? (
-        <button
-          type="button"
-          className="page"
-          data-active={dragging || loading}
-          disabled={loading}
-          onClick={() => picker.current?.click()}
-        >
-          <Guilloche />
-          <span className="portrait" aria-hidden="true" />
-          <span className="invite">
-            <strong>{loading ? "جارٍ فتح الصورة…" : "اختر صورة الجواز"}</strong>
-            <span>أو اسحبها إلى هنا، أو الصقها</span>
-          </span>
-          <span className="mrz" aria-hidden="true" dir="ltr">
-            <span>{"P<".padEnd(44, "<")}</span>
-            <span>{"<".repeat(44)}</span>
-          </span>
-        </button>
+        <HoloCard active={dragging} loading={loading} onPick={() => picker.current?.click()} />
       ) : (
         <div className="work">
-          <section className="stage" data-active={dragging || loading} aria-label="ضبط الصورة">
-            <p className="hint">اسحب الزوايا الأربع إلى حدود صفحة الجواز لقصّ الخلفية وتعديل الميلان.</p>
+          <section className="stage" data-active={dragging || loading} aria-label={t.stageLabel}>
+            <p className="hint">{t.editorHint}</p>
             <CornerEditor canvas={source.canvas} quad={quad} onChange={setQuad} />
             <div className="tools">
               <button
@@ -210,43 +196,43 @@ function SingleTool({ limits }: { limits: Limits }) {
                   setQuad(rotateQuad(quad));
                 }}
               >
-                تدوير الصورة
+                {t.rotate}
               </button>
               <button type="button" disabled={isFull(quad)} onClick={() => setQuad(FULL)}>
-                إلغاء القص
+                {t.uncrop}
               </button>
               <button type="button" disabled={loading} onClick={() => picker.current?.click()}>
-                {loading ? "جارٍ الفتح…" : "اختيار صورة أخرى"}
+                {loading ? t.opening : t.another}
               </button>
             </div>
           </section>
 
-          <section className="outcome" aria-label="النتيجة" aria-busy={working}>
+          <section className="outcome" aria-label={t.outcomeLabel} aria-busy={working}>
             <div className="proof" data-stale={working}>
               {/* eslint-disable-next-line @next/next/no-img-element -- local blob URL */}
-              {result && <img src={result.url} alt="الصورة بعد الضبط" />}
+              {result && <img src={result.url} alt={t.proofAlt} />}
             </div>
 
             <dl>
-              <Measure name="العرض" value={result && `${result.width} px`} rule={`من ${limits.minWidth} إلى ${limits.maxWidth}`} />
-              <Measure name="الطول" value={result && `${result.height} px`} rule={`من ${limits.minHeight} إلى ${limits.maxHeight}`} />
-              <Measure name="الحجم" value={result && formatBytes(result.blob.size)} rule={`حتى ${limits.maxKB} KB`} />
-              <Measure name="الصيغة" value={result && result.extension.toUpperCase()} rule="PNG أو JPG" />
+              <Measure name={t.width} value={result && `${result.width} px`} rule={t.range(limits.minWidth, limits.maxWidth)} />
+              <Measure name={t.height} value={result && `${result.height} px`} rule={t.range(limits.minHeight, limits.maxHeight)} />
+              <Measure name={t.size} value={result && formatBytes(result.blob.size)} rule={t.upTo(limits.maxKB)} />
+              <Measure name={t.format} value={result && result.extension.toUpperCase()} rule={t.formats} />
             </dl>
 
             {result && !working ? (
               <a className="download" href={result.url} download={`passport.${result.extension}`}>
-                تنزيل الصورة
+                {t.download}
               </a>
             ) : (
               <button type="button" className="download" disabled>
-                {working ? "جارٍ الضبط…" : "تنزيل الصورة"}
+                {working ? t.adjusting : t.download}
               </button>
             )}
 
             <div aria-live="polite">
               {result?.untouched && (
-                <p className="note">صورتك مطابقة للمقاس من البداية، فستنزل كما هي دون أي تغيير.</p>
+                <p className="note">{t.untouched}</p>
               )}
               {warnings.length > 0 && (
                 <ul className="warnings">

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DEFAULT_LIMITS, checkLimits, isUsable, type Limits } from "../lib/rules";
+import { useT } from "../lib/i18n";
+import { DEFAULT_LIMITS, checkLimits, isUsable, type LimitError, type Limits } from "../lib/rules";
 
 const STORAGE_KEY = "limits";
 
@@ -75,12 +76,12 @@ export function useLimits() {
   return { limits, drafts, update, reset };
 }
 
-const FIELDS: { key: keyof Limits; label: string; unit: string }[] = [
-  { key: "minWidth", label: "أقل عرض", unit: "px" },
-  { key: "maxWidth", label: "أكبر عرض", unit: "px" },
-  { key: "minHeight", label: "أقل طول", unit: "px" },
-  { key: "maxHeight", label: "أكبر طول", unit: "px" },
-  { key: "maxKB", label: "أكبر حجم", unit: "KB" },
+const FIELDS: { key: keyof Limits; unit: string }[] = [
+  { key: "minWidth", unit: "px" },
+  { key: "maxWidth", unit: "px" },
+  { key: "minHeight", unit: "px" },
+  { key: "maxHeight", unit: "px" },
+  { key: "maxKB", unit: "KB" },
 ];
 
 export default function LimitsPanel({
@@ -88,21 +89,24 @@ export default function LimitsPanel({
   update,
   reset,
 }: Pick<ReturnType<typeof useLimits>, "drafts" | "update" | "reset">) {
+  const { t } = useT();
   const errors = checkLimits(parse(drafts));
+  const message = (e: LimitError) =>
+    e.kind === "range" ? t.errRange(e.min, e.max) : e.kind === "widthOrder" ? t.errWidthOrder : t.errHeightOrder;
   const isDefault = same(parse(drafts), DEFAULT_LIMITS);
 
   return (
     <section className="limits" aria-labelledby="limits-title">
       <div className="limits-head">
-        <h2 id="limits-title">المقاسات المطلوبة</h2>
+        <h2 id="limits-title">{t.limitsTitle}</h2>
         <button type="button" onClick={reset} disabled={isDefault}>
-          الرجوع للمقاسات الأصلية
+          {t.limitsReset}
         </button>
       </div>
       <div className="limits-grid">
-        {FIELDS.map(({ key, label, unit }) => (
+        {FIELDS.map(({ key, unit }) => (
           <label key={key}>
-            {label}
+            {t[key]}
             <span className="field" dir="ltr">
               <input
                 type="text"
@@ -116,14 +120,14 @@ export default function LimitsPanel({
             </span>
             {errors[key] && (
               <span className="field-error" id={`${key}-error`}>
-                {errors[key]}
+                {message(errors[key])}
               </span>
             )}
           </label>
         ))}
       </div>
       <p className="limits-note">
-        <bdi dir="ltr">1000 KB = 1 MB</bdi>. تُحفظ المقاسات في هذا المتصفح.
+        <bdi dir="ltr">1000 KB = 1 MB</bdi>. {t.limitsNote}
       </p>
     </section>
   );

@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useT } from "../lib/i18n";
 import { isUsableQuad, type Point, type Quad } from "../lib/image";
 
-const NAMES = ["الزاوية العليا اليسرى", "الزاوية العليا اليمنى", "الزاوية السفلى اليمنى", "الزاوية السفلى اليسرى"];
 const ARROWS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -21,6 +21,7 @@ export default function CornerEditor({
   quad: Quad;
   onChange: (quad: Quad) => void;
 }) {
+  const { t } = useT();
   const frame = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLCanvasElement>(null);
   const grab = useRef<Point | null>(null);
@@ -57,7 +58,7 @@ export default function CornerEditor({
       dir="ltr"
       style={{ aspectRatio: ratio, width: `min(100%, calc(68vh * ${ratio}))` }}
     >
-      <canvas ref={view} role="img" aria-label="الصورة الأصلية" />
+      <canvas ref={view} role="img" aria-label={t.originalImage} />
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <path className="outside" fillRule="evenodd" d={`M0 0H100V100H0Z M${outline.replaceAll(" ", "L")}Z`} />
         <polygon className="outline" points={outline} />
@@ -67,7 +68,7 @@ export default function CornerEditor({
           key={i}
           type="button"
           className="corner"
-          aria-label={`${NAMES[i]}، حرّكها بالأسهم`}
+          aria-label={t.cornerHelp(t.corners[i])}
           style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);

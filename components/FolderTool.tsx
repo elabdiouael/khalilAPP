@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fromDrop, fromInput, isImage, processAll, rootName, type Entry, type Outcome } from "../lib/batch";
+import { useT } from "../lib/i18n";
 import type { Limits } from "../lib/rules";
 
 const formatBytes = (n: number) =>
@@ -10,6 +11,7 @@ const formatBytes = (n: number) =>
 type Done = { url: string; name: string; outcomes: Outcome[]; limits: Limits; empty: boolean };
 
 export default function FolderTool({ limits }: { limits: Limits }) {
+  const { t } = useT();
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number; current: string } | null>(null);
   const [done, setDone] = useState<Done | null>(null);
@@ -32,7 +34,7 @@ export default function FolderTool({ limits }: { limits: Limits }) {
     controller.current?.abort();
     setProgress(null);
     setDone(null);
-    setError(list.some(isImage) ? "" : "لا توجد صور في ما اخترته. اختر مجلدًا فيه صور JPG أو PNG أو HEIC أو WebP.");
+    setError(list.some(isImage) ? "" : t.noImages);
     setEntries(list.some(isImage) ? list : null);
   };
 
@@ -59,7 +61,7 @@ export default function FolderTool({ limits }: { limits: Limits }) {
       });
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError"))
-        setError("توقف الضبط بسبب خطأ غير متوقع. أعد المحاولة، أو جرّب مجلدًا أصغر.");
+        setError(t.batchError);
     } finally {
       if (controller.current === job) {
         controller.current = null;
@@ -133,7 +135,7 @@ export default function FolderTool({ limits }: { limits: Limits }) {
           try {
             choose(await fromDrop(e.dataTransfer.items));
           } catch {
-            setError("تعذّرت قراءة المجلد. اختره بزر «اختر مجلدًا» بدل السحب.");
+            setError(t.dropError);
           }
         }}
       >
@@ -142,32 +144,32 @@ export default function FolderTool({ limits }: { limits: Limits }) {
             <>
               {root ? (
                 <>
-                  المجلد <bdi className="name">{root}</bdi>:{" "}
+                  {t.folderNamed} <bdi className="name">{root}</bdi>:{" "}
                 </>
               ) : null}
-              {images} صورة
-              {others > 0 && <span className="muted">، و {others} ملف آخر لن يُضاف إلى الملف المضغوط</span>}
+              {t.images(images)}
+              {others > 0 && <span className="muted">{t.others(others)}</span>}
             </>
           ) : (
-            "اختر مجلدًا فيه صور، أو اسحبه إلى هنا"
+            t.folderEmpty
           )}
         </p>
         <p className="muted">
-          تخرج الصور في ملف ZIP بنفس ترتيب المجلدات، وكل صورة بالمقاسات أعلاه. لا تغادر الصور جهازك.
+          {t.folderNote}
         </p>
         <div className="actions">
           <button type="button" className="primary" disabled={!!progress} onClick={() => folderPicker.current?.click()}>
-            {entries ? "اختر مجلدًا آخر" : "اختر مجلدًا"}
+            {entries ? t.pickAnother : t.pickFolder}
           </button>
           <button type="button" disabled={!!progress} onClick={() => filesPicker.current?.click()}>
-            أو اختر عدة صور
+            {t.pickFiles}
           </button>
         </div>
       </div>
 
       {entries && !progress && (!done || stale) && (
         <button type="button" className="download" onClick={start}>
-          {stale ? "تغيّرت المقاسات، أعد ضبط الصور" : `اضبط ${images} صورة`}
+          {stale ? t.restart : t.start(images)}
         </button>
       )}
 
@@ -175,10 +177,10 @@ export default function FolderTool({ limits }: { limits: Limits }) {
         <div className="progress" aria-live="polite">
           <div className="progress-line">
             <span>
-              جارٍ الضبط <bdi dir="ltr">{`${progress.done} / ${progress.total}`}</bdi>
+              {t.working} <bdi dir="ltr">{`${progress.done} / ${progress.total}`}</bdi>
             </span>
             <button type="button" onClick={cancel}>
-              إيقاف
+              {t.stop}
             </button>
           </div>
           <progress max={progress.total} value={progress.done} />
@@ -191,46 +193,44 @@ export default function FolderTool({ limits }: { limits: Limits }) {
       )}
 
       {done && !progress && (
-        <section className="summary" aria-label="النتيجة" aria-live="polite">
+        <section className="summary" aria-label={t.outcomeLabel} aria-live="polite">
           {done.empty ? (
-            <p className="error">لم تُضبط أي صورة. تأكد أن الملفات صور سليمة.</p>
+            <p className="error">{t.noneDone}</p>
           ) : (
             <a className="download" data-stale={!!stale} href={done.url} download={done.name}>
-              تنزيل <bdi dir="ltr">{done.name}</bdi>
+              {t.downloadZip} <bdi dir="ltr">{done.name}</bdi>
             </a>
           )}
           <ul className="tally">
             <li>
-              <strong>{count("done")}</strong> صورة مطابقة
-              {untouched > 0 && <span className="muted"> ({untouched} كانت مطابقة فبقيت كما هي)</span>}
+              <strong>{count("done")}</strong> {t.doneCount}
+              {untouched > 0 && <span className="muted">{t.untouchedCount(untouched)}</span>}
             </li>
             {count("too-big") > 0 && (
               <li className="bad">
-                <strong>{count("too-big")}</strong> صورة بقيت أكبر من الحجم المسموح
+                <strong>{count("too-big")}</strong> {t.tooBigCount}
               </li>
             )}
             {count("failed") > 0 && (
               <li className="bad">
-                <strong>{count("failed")}</strong> صورة تعذّر فتحها
+                <strong>{count("failed")}</strong> {t.failedCount}
               </li>
             )}
             {count("skipped") > 0 && (
               <li className="muted">
-                <strong>{count("skipped")}</strong> ملف ليس صورة لم يُضف
+                <strong>{count("skipped")}</strong> {t.skippedCount}
               </li>
             )}
           </ul>
           {problems.length > 0 && (
             <details>
-              <summary>عرض الصور التي فيها مشكل</summary>
+              <summary>{t.showProblems}</summary>
               <ul className="problems">
                 {problems.map((o) => (
                   <li key={o.path}>
                     <bdi dir="ltr">{o.path}</bdi>
                     <span>
-                      {o.status === "failed"
-                        ? "ملف تالف أو صيغة غير مدعومة"
-                        : `${o.width}×${o.height} px، ${formatBytes(o.bytes)}. كبّر الحجم المسموح أو صغّر أقل عرض وطول.`}
+                      {o.status === "failed" ? t.failedWhy : t.tooBigWhy(o.width, o.height, formatBytes(o.bytes))}
                     </span>
                   </li>
                 ))}

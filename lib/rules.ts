@@ -22,22 +22,25 @@ export const BOUNDS = { minPx: 16, maxPx: 8000, minKB: 20, maxKB: 50_000 } as co
 
 export const maxBytes = (limits: Limits) => limits.maxKB * 1000;
 
-export type LimitErrors = Partial<Record<keyof Limits, string>>;
+export type LimitError =
+  | { kind: "range"; min: number; max: number }
+  | { kind: "widthOrder" }
+  | { kind: "heightOrder" };
+
+export type LimitErrors = Partial<Record<keyof Limits, LimitError>>;
 
 /** Explains, field by field, why a set of limits cannot be used. Empty when it can. */
 export function checkLimits(l: Limits): LimitErrors {
   const errors: LimitErrors = {};
-  const px = `رقم صحيح بين ${BOUNDS.minPx} و ${BOUNDS.maxPx}`;
+  const px: LimitError = { kind: "range", min: BOUNDS.minPx, max: BOUNDS.maxPx };
   for (const key of ["minWidth", "maxWidth", "minHeight", "maxHeight"] as const) {
     const n = l[key];
     if (!Number.isInteger(n) || n < BOUNDS.minPx || n > BOUNDS.maxPx) errors[key] = px;
   }
   if (!Number.isInteger(l.maxKB) || l.maxKB < BOUNDS.minKB || l.maxKB > BOUNDS.maxKB)
-    errors.maxKB = `رقم صحيح بين ${BOUNDS.minKB} و ${BOUNDS.maxKB}`;
-  if (!errors.minWidth && !errors.maxWidth && l.minWidth > l.maxWidth)
-    errors.maxWidth = "يجب أن يكون أكبر من أقل عرض أو مساويًا له";
-  if (!errors.minHeight && !errors.maxHeight && l.minHeight > l.maxHeight)
-    errors.maxHeight = "يجب أن يكون أكبر من أقل طول أو مساويًا له";
+    errors.maxKB = { kind: "range", min: BOUNDS.minKB, max: BOUNDS.maxKB };
+  if (!errors.minWidth && !errors.maxWidth && l.minWidth > l.maxWidth) errors.maxWidth = { kind: "widthOrder" };
+  if (!errors.minHeight && !errors.maxHeight && l.minHeight > l.maxHeight) errors.maxHeight = { kind: "heightOrder" };
   return errors;
 }
 
