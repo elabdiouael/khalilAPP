@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LIMITS, addMonths, expiryIsValid, fitSize } from "../lib/rules.ts";
+import { DEFAULT_LIMITS as LIMITS, checkLimits, fitSize, meetsLimits, type Limits } from "../lib/rules.ts";
 
 test("every input size lands inside the limits", () => {
   for (const w of [1, 50, 399, 400, 777, 1200, 1201, 4032, 12000])
@@ -28,8 +28,19 @@ test("extreme shapes are padded, never stretched", () => {
   assert.deepEqual([f.drawWidth, f.drawHeight, f.width, f.height], [1200, 150, 1200, 400]);
 });
 
-test("six month rule, including short months", () => {
-  assert.equal(addMonths("2026-08-31", 6), "2027-02-28");
-  assert.equal(expiryIsValid("2027-02-28", "2026-08-31"), true);
-  assert.equal(expiryIsValid("2027-02-27", "2026-08-31"), false);
+test("custom limits are respected", () => {
+  const custom: Limits = { minWidth: 600, maxWidth: 800, minHeight: 300, maxHeight: 600, maxKB: 300 };
+  for (const [w, h] of [[4032, 3024], [3024, 4032], [500, 500], [8000, 200]]) {
+    const f = fitSize(w, h, custom);
+    assert.ok(f.width >= 600 && f.width <= 800 && f.height >= 300 && f.height <= 600, `${w}x${h}`);
+  }
+  assert.equal(meetsLimits(700, 500, 300_000, custom), true);
+  assert.equal(meetsLimits(700, 500, 300_001, custom), false);
+});
+
+test("contradictory or empty limits are refused", () => {
+  assert.deepEqual(checkLimits(LIMITS), {});
+  assert.ok(checkLimits({ ...LIMITS, minWidth: 1300 }).maxWidth);
+  assert.ok(checkLimits({ ...LIMITS, maxHeight: NaN }).maxHeight);
+  assert.ok(checkLimits({ ...LIMITS, maxKB: 5 }).maxKB);
 });

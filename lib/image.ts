@@ -1,4 +1,4 @@
-import { LIMITS, fitSize, meetsLimits } from "./rules";
+import { fitSize, maxBytes, meetsLimits, type Limits } from "./rules";
 
 export type Point = { x: number; y: number };
 /** Corners as fractions of the source: top-left, top-right, bottom-right, bottom-left. */
@@ -14,7 +14,10 @@ export const FULL: Quad = [
 export type Source = {
   file: File;
   canvas: HTMLCanvasElement;
-  /** The file itself may be handed back untouched if it already meets the limits. */
+  /** Size of the original file's picture, before any shrinking for the editor. */
+  width: number;
+  height: number;
+  /** Upright JPG or PNG: the file itself may be handed back if it already meets the limits. */
   reusable: boolean;
 };
 
@@ -26,6 +29,8 @@ export type Result = {
   height: number;
   extension: "jpg" | "png";
   untouched: boolean;
+  /** False only when the size limit could not be reached even at the smallest allowed size. */
+  fits: boolean;
   upscaled: boolean;
   padded: boolean;
   quality: Quality;
@@ -131,7 +136,7 @@ export async function loadSource(file: File): Promise<Source> {
   if ("close" in image) image.close();
 
   const upright = kind === "png" || (kind === "jpg" && jpegOrientation(bytes) === 1);
-  return { file, canvas, reusable: upright && meetsLimits(w, h, file.size) };
+  return { file, canvas, width: w, height: h, reusable: upright };
 }
 
 /** Quarter turn clockwise, for the picture and for the corners placed on it. */
@@ -141,7 +146,7 @@ export function rotateSource(source: Source): Source {
   ctx.translate(from.height, 0);
   ctx.rotate(Math.PI / 2);
   ctx.drawImage(from, 0, 0);
-  return { ...source, canvas, reusable: false };
+  return { ...source, canvas, width: source.height, height: source.width, reusable: false };
 }
 
 export function rotateQuad([tl, tr, br, bl]: Quad): Quad {
@@ -260,24 +265,30 @@ function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   );
 }
 
-async function encode(canvas: HTMLCanvasElement) {
+async function encode(canvas: HTMLCanvasElement, limits: Limits) {
+  const budget = maxBytes(limits);
   let current = canvas;
   for (;;) {
     for (const quality of [0.95, 0.9, 0.85, 0.78, 0.7]) {
       const blob = await toJpeg(current, quality);
-      if (blob.size <= LIMITS.maxBytes) return { blob, canvas: current };
+      if (blob.size <= budget) return { blob, canvas: current };
     }
     // Fewer pixels read better than heavy compression artefacts.
     const scale = Math.max(
       0.85,
-      LIMITS.minWidth / current.width,
-      LIMITS.minHeight / current.height,
+      limits.minWidth / current.width,
+      limits.minHeight / current.height,
     );
-    if (scale >= 1) return { blob: await toJpeg(current, 0.4), canvas: current };
+    if (scale >= 1) {
+      for (const quality of [0.6, 0.5, 0.4, 0.3]) {
+        const blob = await toJpeg(current, quality);
+        if (blob.size <= budget || quality === 0.3) return { blob, canvas: current };
+      }
+    }
     current = resample(
       current, 0, 0, current.width, current.height,
-      Math.max(LIMITS.minWidth, Math.round(current.width * scale)),
-      Math.max(LIMITS.minHeight, Math.round(current.height * scale)),
+      Math.max(limits.minWidth, Math.round(current.width * scale)),
+      Math.max(limits.minHeight, Math.round(current.height * scale)),
     );
   }
 }
@@ -357,17 +368,18 @@ export function inspect(canvas: HTMLCanvasElement): Quality {
 const distance = (a: Point, b: Point, w: number, h: number) =>
   Math.hypot((a.x - b.x) * w, (a.y - b.y) * h);
 
-export async function adapt(source: Source, quad: Quad): Promise<Result> {
+export async function adapt(source: Source, quad: Quad, limits: Limits): Promise<Result> {
   const { canvas: src, file } = source;
   const isFull = quad.every((p, i) => p.x === FULL[i].x && p.y === FULL[i].y);
 
-  if (isFull && source.reusable) {
+  if (isFull && source.reusable && meetsLimits(source.width, source.height, file.size, limits)) {
     return {
       blob: file,
-      width: src.width,
-      height: src.height,
+      width: source.width,
+      height: source.height,
       extension: sniff(new Uint8Array(await file.slice(0, 12).arrayBuffer())) === "png" ? "png" : "jpg",
       untouched: true,
+      fits: true,
       upscaled: false,
       padded: false,
       quality: inspect(src),
@@ -377,7 +389,7 @@ export async function adapt(source: Source, quad: Quad): Promise<Result> {
   const [tl, tr, br, bl] = quad;
   const w = Math.max(distance(tl, tr, src.width, src.height), distance(bl, br, src.width, src.height));
   const h = Math.max(distance(tl, bl, src.width, src.height), distance(tr, br, src.width, src.height));
-  const fit = fitSize(w, h);
+  const fit = fitSize(w, h, limits);
   const rectangular = tl.y === tr.y && bl.y === br.y && tl.x === bl.x && tr.x === br.x;
   const picture = rectangular
     ? resample(src, tl.x * src.width, tl.y * src.height, w, h, fit.drawWidth, fit.drawHeight)
@@ -396,13 +408,14 @@ export async function adapt(source: Source, quad: Quad): Promise<Result> {
     final = page.canvas;
   }
 
-  const encoded = await encode(final);
+  const encoded = await encode(final, limits);
   return {
     blob: encoded.blob,
     width: encoded.canvas.width,
     height: encoded.canvas.height,
     extension: "jpg",
     untouched: false,
+    fits: meetsLimits(encoded.canvas.width, encoded.canvas.height, encoded.blob.size, limits),
     upscaled: fit.upscaled,
     padded: fit.padded,
     quality: inspect(picture),

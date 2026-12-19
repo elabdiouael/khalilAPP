@@ -11,19 +11,23 @@ import {
   type Result,
   type Source,
 } from "../lib/image";
-import { LIMITS, addMonths, expiryIsValid } from "../lib/rules";
+import type { Limits } from "../lib/rules";
 import CornerEditor from "./CornerEditor";
+import FolderTool from "./FolderTool";
 import Guilloche from "./Guilloche";
+import LimitsPanel, { useLimits } from "./LimitsPanel";
 
 const formatBytes = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`;
 
 const isFull = (quad: Quad) => quad.every((p, i) => p.x === FULL[i].x && p.y === FULL[i].y);
 
-function warningsFor(result: Result): string[] {
+function warningsFor(result: Result, limits: Limits): string[] {
   const list: string[] = [];
+  if (!result.fits)
+    list.push(`لم يمكن النزول تحت ${limits.maxKB} KB بهذه المقاسات. كبّر الحجم المسموح أو صغّر أقل عرض وطول.`);
   if (result.upscaled)
-    list.push("الجزء المختار أصغر من 400 بيكسل فتم تكبيره، وقد تظهر الكتابة غير واضحة. صوّر الجواز من مسافة أقرب.");
+    list.push("الجزء المختار أصغر من أقل مقاس مطلوب فتم تكبيره، وقد تظهر الكتابة غير واضحة. صوّر الجواز من مسافة أقرب.");
   if (result.padded)
     list.push("شكل الصورة طويل جدًا فأضيفت حواف بيضاء. اضبط الزوايا على صفحة الجواز فقط.");
   if (result.quality.blurry) list.push("الصورة تبدو ضبابية. ثبّت الهاتف وأعد التصوير.");
@@ -32,7 +36,48 @@ function warningsFor(result: Result): string[] {
   return list;
 }
 
+type Mode = "single" | "folder";
+
 export default function PassportTool() {
+  const { limits, drafts, update, reset } = useLimits();
+  const [mode, setMode] = useState<Mode>("single");
+
+  return (
+    <main>
+      <header>
+        <h1>صورك بالمقاس المطلوب</h1>
+        <p>
+          اختر صورة واحدة أو مجلدًا كاملًا، وحدّد المقاسات بنفسك. تحصل على صور JPG جاهزة للرفع، ولا تغادر الصور
+          جهازك.
+        </p>
+      </header>
+
+      <div className="modes" role="group" aria-label="طريقة العمل">
+        <button type="button" aria-pressed={mode === "single"} onClick={() => setMode("single")}>
+          صورة واحدة
+        </button>
+        <button type="button" aria-pressed={mode === "folder"} onClick={() => setMode("folder")}>
+          مجلد كامل
+        </button>
+      </div>
+
+      <LimitsPanel drafts={drafts} update={update} reset={reset} />
+
+      {mode === "single" ? <SingleTool limits={limits} /> : <FolderTool limits={limits} />}
+
+      <section className="checks">
+        <h2>تأكد بنفسك قبل الرفع</h2>
+        <ul>
+          <li>كل البيانات ظاهرة، والسطران أسفل الصفحة كاملان.</li>
+          <li>لا ظلال ولا طيات ولا انعكاس ضوء فوق الكتابة.</li>
+          <li>الصورة أصلية. يضبط الموقع القصّ والاتجاه والمقاس والحجم فقط، ولا يعدّل الألوان أو البيانات.</li>
+        </ul>
+      </section>
+    </main>
+  );
+}
+
+function SingleTool({ limits }: { limits: Limits }) {
   const [source, setSource] = useState<Source | null>(null);
   const [quad, setQuad] = useState<Quad>(FULL);
   const [result, setResult] = useState<(Result & { url: string }) | null>(null);
@@ -78,7 +123,7 @@ export default function PassportTool() {
     setWorking(true);
     const timer = setTimeout(async () => {
       try {
-        const next = await adapt(source, quad);
+        const next = await adapt(source, quad, limits);
         if (!cancelled) setResult({ ...next, url: URL.createObjectURL(next.blob) });
       } catch {
         if (!cancelled) {
@@ -93,15 +138,16 @@ export default function PassportTool() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [source, quad]);
+  }, [source, quad, limits]);
 
   const url = result?.url;
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
 
-  const warnings = result ? warningsFor(result) : [];
+  const warnings = result ? warningsFor(result, limits) : [];
 
   return (
-    <main
+    <div
+      className="single"
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -125,11 +171,6 @@ export default function PassportTool() {
           e.target.value = "";
         }}
       />
-
-      <header>
-        <h1>صورة جوازك بالمقاس المطلوب</h1>
-        <p>اختر أي صورة لصفحة البيانات، وتحصل على ملف JPG جاهز للرفع. لا تغادر الصورة جهازك.</p>
-      </header>
 
       {error && (
         <p className="error" role="alert">
@@ -187,9 +228,9 @@ export default function PassportTool() {
             </div>
 
             <dl>
-              <Measure name="العرض" value={result && `${result.width} px`} rule="من 400 إلى 1200" />
-              <Measure name="الطول" value={result && `${result.height} px`} rule="من 400 إلى 2000" />
-              <Measure name="الحجم" value={result && formatBytes(result.blob.size)} rule="حتى 1 ميغابايت" />
+              <Measure name="العرض" value={result && `${result.width} px`} rule={`من ${limits.minWidth} إلى ${limits.maxWidth}`} />
+              <Measure name="الطول" value={result && `${result.height} px`} rule={`من ${limits.minHeight} إلى ${limits.maxHeight}`} />
+              <Measure name="الحجم" value={result && formatBytes(result.blob.size)} rule={`حتى ${limits.maxKB} KB`} />
               <Measure name="الصيغة" value={result && result.extension.toUpperCase()} rule="PNG أو JPG" />
             </dl>
 
@@ -218,19 +259,7 @@ export default function PassportTool() {
           </section>
         </div>
       )}
-
-      <div className="checks">
-        <section>
-          <h2>تأكد بنفسك قبل الرفع</h2>
-          <ul>
-            <li>كل البيانات ظاهرة، والسطران أسفل الصفحة كاملان.</li>
-            <li>لا ظلال ولا طيات ولا انعكاس ضوء فوق الكتابة.</li>
-            <li>الصورة أصلية. يضبط الموقع القصّ والاتجاه والمقاس والحجم فقط، ولا يعدّل الألوان أو البيانات.</li>
-          </ul>
-        </section>
-        <Validity />
-      </div>
-    </main>
+    </div>
   );
 }
 
@@ -243,40 +272,5 @@ function Measure({ name, value, rule }: { name: string; value: string | null; ru
         <span>{rule}</span>
       </dd>
     </div>
-  );
-}
-
-function Validity() {
-  const [expiry, setExpiry] = useState("");
-  const [arrival, setArrival] = useState("");
-  const ready = expiry && arrival;
-  const valid = ready && expiryIsValid(expiry, arrival);
-
-  return (
-    <section>
-      <h2>صلاحية الجواز</h2>
-      <div className="dates">
-        <label>
-          تاريخ انتهاء الجواز
-          <input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
-        </label>
-        <label>
-          تاريخ الوصول إلى المملكة
-          <input type="date" value={arrival} onChange={(e) => setArrival(e.target.value)} />
-        </label>
-      </div>
-      <p className="verdict" data-valid={ready ? valid : undefined} aria-live="polite">
-        {!ready ? (
-          `يجب أن يبقى الجواز صالحًا ${LIMITS.minMonthsValid} أشهر على الأقل بعد وصولك.`
-        ) : valid ? (
-          "صلاحية الجواز كافية لهذا الموعد."
-        ) : (
-          <>
-            الصلاحية غير كافية. يجب أن ينتهي الجواز في{" "}
-            <bdi dir="ltr">{addMonths(arrival, LIMITS.minMonthsValid)}</bdi> أو بعده. جدّد الجواز أو قدّم موعد السفر.
-          </>
-        )}
-      </p>
-    </section>
   );
 }

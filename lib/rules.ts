@@ -1,13 +1,47 @@
+/** Limits an output image has to meet. Every field can be changed by the person. */
+export type Limits = {
+  minWidth: number;
+  maxWidth: number;
+  minHeight: number;
+  maxHeight: number;
+  /** Decimal kilobytes (1 KB = 1000 bytes). */
+  maxKB: number;
+};
+
 /** The portal's published limits for the passport attachment. */
-export const LIMITS = {
+export const DEFAULT_LIMITS: Limits = {
   minWidth: 400,
   maxWidth: 1200,
   minHeight: 400,
   maxHeight: 2000,
   // Decimal megabyte: stays valid whether the portal counts 1,000,000 or 1,048,576.
-  maxBytes: 1_000_000,
-  minMonthsValid: 6,
-} as const;
+  maxKB: 1000,
+};
+
+export const BOUNDS = { minPx: 16, maxPx: 8000, minKB: 20, maxKB: 50_000 } as const;
+
+export const maxBytes = (limits: Limits) => limits.maxKB * 1000;
+
+export type LimitErrors = Partial<Record<keyof Limits, string>>;
+
+/** Explains, field by field, why a set of limits cannot be used. Empty when it can. */
+export function checkLimits(l: Limits): LimitErrors {
+  const errors: LimitErrors = {};
+  const px = `رقم صحيح بين ${BOUNDS.minPx} و ${BOUNDS.maxPx}`;
+  for (const key of ["minWidth", "maxWidth", "minHeight", "maxHeight"] as const) {
+    const n = l[key];
+    if (!Number.isInteger(n) || n < BOUNDS.minPx || n > BOUNDS.maxPx) errors[key] = px;
+  }
+  if (!Number.isInteger(l.maxKB) || l.maxKB < BOUNDS.minKB || l.maxKB > BOUNDS.maxKB)
+    errors.maxKB = `رقم صحيح بين ${BOUNDS.minKB} و ${BOUNDS.maxKB}`;
+  if (!errors.minWidth && !errors.maxWidth && l.minWidth > l.maxWidth)
+    errors.maxWidth = "يجب أن يكون أكبر من أقل عرض أو مساويًا له";
+  if (!errors.minHeight && !errors.maxHeight && l.minHeight > l.maxHeight)
+    errors.maxHeight = "يجب أن يكون أكبر من أقل طول أو مساويًا له";
+  return errors;
+}
+
+export const isUsable = (l: Limits) => Object.keys(checkLimits(l)).length === 0;
 
 export type Fit = {
   /** Final image size. */
@@ -23,16 +57,16 @@ export type Fit = {
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 /** Largest size inside the limits that keeps proportions and avoids enlarging. */
-export function fitSize(w: number, h: number): Fit {
-  const max = Math.min(LIMITS.maxWidth / w, LIMITS.maxHeight / h);
+export function fitSize(w: number, h: number, limits: Limits = DEFAULT_LIMITS): Fit {
+  const max = Math.min(limits.maxWidth / w, limits.maxHeight / h);
   let scale = Math.min(1, max);
-  if (w * scale < LIMITS.minWidth || h * scale < LIMITS.minHeight) {
-    scale = Math.min(max, Math.max(LIMITS.minWidth / w, LIMITS.minHeight / h));
+  if (w * scale < limits.minWidth || h * scale < limits.minHeight) {
+    scale = Math.min(max, Math.max(limits.minWidth / w, limits.minHeight / h));
   }
-  const drawWidth = clamp(Math.round(w * scale), 1, LIMITS.maxWidth);
-  const drawHeight = clamp(Math.round(h * scale), 1, LIMITS.maxHeight);
-  const width = Math.max(LIMITS.minWidth, drawWidth);
-  const height = Math.max(LIMITS.minHeight, drawHeight);
+  const drawWidth = clamp(Math.round(w * scale), 1, limits.maxWidth);
+  const drawHeight = clamp(Math.round(h * scale), 1, limits.maxHeight);
+  const width = Math.max(limits.minWidth, drawWidth);
+  const height = Math.max(limits.minHeight, drawHeight);
   return {
     width,
     height,
@@ -43,23 +77,12 @@ export function fitSize(w: number, h: number): Fit {
   };
 }
 
-export function meetsLimits(width: number, height: number, bytes: number) {
+export function meetsLimits(width: number, height: number, bytes: number, limits: Limits = DEFAULT_LIMITS) {
   return (
-    width >= LIMITS.minWidth &&
-    width <= LIMITS.maxWidth &&
-    height >= LIMITS.minHeight &&
-    height <= LIMITS.maxHeight &&
-    bytes <= LIMITS.maxBytes
+    width >= limits.minWidth &&
+    width <= limits.maxWidth &&
+    height >= limits.minHeight &&
+    height <= limits.maxHeight &&
+    bytes <= maxBytes(limits)
   );
-}
-
-/** Adds months to a YYYY-MM-DD date, clamping to the end of shorter months. */
-export function addMonths(iso: string, months: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, lastDay))).toISOString().slice(0, 10);
-}
-
-export function expiryIsValid(expiry: string, arrival: string) {
-  return expiry >= addMonths(arrival, LIMITS.minMonthsValid);
 }

@@ -1,0 +1,130 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { DEFAULT_LIMITS, checkLimits, isUsable, type Limits } from "../lib/rules";
+
+const STORAGE_KEY = "limits";
+
+type Drafts = Record<keyof Limits, string>;
+
+const toDrafts = (l: Limits): Drafts => ({
+  minWidth: String(l.minWidth),
+  maxWidth: String(l.maxWidth),
+  minHeight: String(l.minHeight),
+  maxHeight: String(l.maxHeight),
+  maxKB: String(l.maxKB),
+});
+
+const parse = (d: Drafts): Limits => ({
+  minWidth: Number(d.minWidth.trim() || NaN),
+  maxWidth: Number(d.maxWidth.trim() || NaN),
+  minHeight: Number(d.minHeight.trim() || NaN),
+  maxHeight: Number(d.maxHeight.trim() || NaN),
+  maxKB: Number(d.maxKB.trim() || NaN),
+});
+
+/** Arabic-Indic and Persian digits, as typed on an Arabic keyboard, become 0–9. */
+const toLatinDigits = (s: string) =>
+  s.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16));
+
+const same = (a: Limits, b: Limits) =>
+  (Object.keys(a) as (keyof Limits)[]).every((k) => a[k] === b[k]);
+
+/**
+ * The limits in force, and the drafts typed into the panel. The tool keeps using
+ * the last usable limits while a draft is incomplete or contradictory.
+ */
+export function useLimits() {
+  const [limits, setLimits] = useState<Limits>(DEFAULT_LIMITS);
+  const [drafts, setDrafts] = useState<Drafts>(toDrafts(DEFAULT_LIMITS));
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Limits | null;
+      if (saved && isUsable(saved)) {
+        setLimits(saved);
+        setDrafts(toDrafts(saved));
+      }
+    } catch {
+      // Unreadable storage: keep the defaults.
+    }
+  }, []);
+
+  const update = (key: keyof Limits, value: string) => {
+    const next = { ...drafts, [key]: value };
+    setDrafts(next);
+    const parsed = parse(next);
+    if (isUsable(parsed)) {
+      setLimits((current) => (same(current, parsed) ? current : parsed));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+      } catch {
+        // Private mode: the limits still apply for this visit.
+      }
+    }
+  };
+
+  const reset = () => {
+    setDrafts(toDrafts(DEFAULT_LIMITS));
+    setLimits(DEFAULT_LIMITS);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
+  };
+
+  return { limits, drafts, update, reset };
+}
+
+const FIELDS: { key: keyof Limits; label: string; unit: string }[] = [
+  { key: "minWidth", label: "أقل عرض", unit: "px" },
+  { key: "maxWidth", label: "أكبر عرض", unit: "px" },
+  { key: "minHeight", label: "أقل طول", unit: "px" },
+  { key: "maxHeight", label: "أكبر طول", unit: "px" },
+  { key: "maxKB", label: "أكبر حجم", unit: "KB" },
+];
+
+export default function LimitsPanel({
+  drafts,
+  update,
+  reset,
+}: Pick<ReturnType<typeof useLimits>, "drafts" | "update" | "reset">) {
+  const errors = checkLimits(parse(drafts));
+  const isDefault = same(parse(drafts), DEFAULT_LIMITS);
+
+  return (
+    <section className="limits" aria-labelledby="limits-title">
+      <div className="limits-head">
+        <h2 id="limits-title">المقاسات المطلوبة</h2>
+        <button type="button" onClick={reset} disabled={isDefault}>
+          الرجوع للمقاسات الأصلية
+        </button>
+      </div>
+      <div className="limits-grid">
+        {FIELDS.map(({ key, label, unit }) => (
+          <label key={key}>
+            {label}
+            <span className="field" dir="ltr">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={drafts[key]}
+                aria-invalid={!!errors[key]}
+                aria-describedby={errors[key] ? `${key}-error` : undefined}
+                onChange={(e) => update(key, toLatinDigits(e.target.value).replace(/[^0-9]/g, ""))}
+              />
+              <span>{unit}</span>
+            </span>
+            {errors[key] && (
+              <span className="field-error" id={`${key}-error`}>
+                {errors[key]}
+              </span>
+            )}
+          </label>
+        ))}
+      </div>
+      <p className="limits-note">
+        <bdi dir="ltr">1000 KB = 1 MB</bdi>. تُحفظ المقاسات في هذا المتصفح.
+      </p>
+    </section>
+  );
+}
