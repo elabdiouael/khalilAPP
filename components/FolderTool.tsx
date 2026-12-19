@@ -1,8 +1,11 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { fromDrop, fromInput, isImage, processAll, rootName, type Entry, type Outcome } from "../lib/batch";
 import { useT } from "../lib/i18n";
+import { pop, rise, soft, spring, stagger } from "../lib/motion";
+import CountUp from "./CountUp";
 import type { Limits } from "../lib/rules";
 
 const formatBytes = (n: number) =>
@@ -110,14 +113,20 @@ export default function FolderTool({ limits }: { limits: Limits }) {
         }}
       />
 
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      <AnimatePresence>
+        {error && (
+          <motion.p key="error" className="error" role="alert" variants={pop} initial="hidden" animate="show" exit="exit">
+            {error}
+          </motion.p>
+        )}
+      </AnimatePresence>
 
-      <div
+      <motion.div
         className="dropzone"
+        initial="rest"
+        animate={dragging ? "drag" : "rest"}
+        whileHover="hover"
+        variants={{ rest: { y: 0 }, hover: { y: -4, transition: soft }, drag: { y: -6, scale: 1.01, transition: soft } }}
         data-active={dragging}
         onDragOver={(e) => {
           e.preventDefault();
@@ -139,6 +148,24 @@ export default function FolderTool({ limits }: { limits: Limits }) {
           }
         }}
       >
+        <motion.svg
+          className="folder-icon"
+          viewBox="0 0 48 40"
+          aria-hidden="true"
+          variants={{
+            rest: { rotate: 0, scale: 1, y: 0 },
+            hover: { rotate: -6, scale: 1.12, y: -3, transition: spring },
+            drag: { rotate: 0, scale: 1.2, y: -6, transition: spring },
+          }}
+        >
+          <path className="folder-back" d="M4 8a4 4 0 0 1 4-4h10l5 5h17a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" />
+          <motion.path
+            className="folder-front"
+            d="M4 16a3 3 0 0 1 3-3h34a3 3 0 0 1 3 3v16a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"
+            style={{ originY: 1 }}
+            variants={{ rest: { skewX: 0, scaleY: 1 }, hover: { skewX: -8, scaleY: 0.86 }, drag: { skewX: -14, scaleY: 0.75 } }}
+          />
+        </motion.svg>
         <p className="dropzone-title">
           {entries ? (
             <>
@@ -165,16 +192,35 @@ export default function FolderTool({ limits }: { limits: Limits }) {
             {t.pickFiles}
           </button>
         </div>
-      </div>
+      </motion.div>
 
-      {entries && !progress && (!done || stale) && (
-        <button type="button" className="download" onClick={start}>
-          {stale ? t.restart : t.start(images)}
-        </button>
-      )}
+      <AnimatePresence mode="popLayout">
+        {entries && !progress && (!done || stale) && (
+          <motion.button
+            key="start"
+            type="button"
+            className="download"
+            onClick={start}
+            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1, transition: soft }}
+            exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.15 } }}
+          >
+            {stale ? t.restart : t.start(images)}
+          </motion.button>
+        )}
+      </AnimatePresence>
 
+      <AnimatePresence>
       {progress && (
-        <div className="progress" aria-live="polite">
+        <motion.div
+          key="progress"
+          className="progress"
+          aria-live="polite"
+          variants={pop}
+          initial="hidden"
+          animate="show"
+          exit="exit"
+        >
           <div className="progress-line">
             <span>
               {t.working} <bdi dir="ltr">{`${progress.done} / ${progress.total}`}</bdi>
@@ -183,47 +229,71 @@ export default function FolderTool({ limits }: { limits: Limits }) {
               {t.stop}
             </button>
           </div>
-          <progress max={progress.total} value={progress.done} />
+          <div
+            className="bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={progress.total}
+            aria-valuenow={progress.done}
+          >
+            <motion.span
+              className="bar-fill"
+              initial={false}
+              animate={{ scaleX: progress.total ? progress.done / progress.total : 0 }}
+              transition={soft}
+            />
+          </div>
           {progress.current && (
             <bdi className="current" dir="ltr">
               {progress.current}
             </bdi>
           )}
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
+      <AnimatePresence>
       {done && !progress && (
-        <section className="summary" aria-label={t.outcomeLabel} aria-live="polite">
+        <motion.section
+          key="summary"
+          className="summary"
+          aria-label={t.outcomeLabel}
+          aria-live="polite"
+          initial="hidden"
+          animate="show"
+          exit={{ opacity: 0, transition: { duration: 0.15 } }}
+          variants={stagger(0.07)}
+        >
           {done.empty ? (
             <p className="error">{t.noneDone}</p>
           ) : (
-            <a className="download" data-stale={!!stale} href={done.url} download={done.name}>
+            <motion.a variants={rise} className="download" data-stale={!!stale} href={done.url} download={done.name}>
               {t.downloadZip} <bdi dir="ltr">{done.name}</bdi>
-            </a>
+            </motion.a>
           )}
-          <ul className="tally">
-            <li>
-              <strong>{count("done")}</strong> {t.doneCount}
+          <motion.ul className="tally" variants={stagger(0.08)}>
+            <motion.li variants={rise}>
+              <CountUp value={count("done")} /> {t.doneCount}
               {untouched > 0 && <span className="muted">{t.untouchedCount(untouched)}</span>}
-            </li>
+            </motion.li>
             {count("too-big") > 0 && (
-              <li className="bad">
-                <strong>{count("too-big")}</strong> {t.tooBigCount}
-              </li>
+              <motion.li variants={rise} className="bad">
+                <CountUp value={count("too-big")} /> {t.tooBigCount}
+              </motion.li>
             )}
             {count("failed") > 0 && (
-              <li className="bad">
-                <strong>{count("failed")}</strong> {t.failedCount}
-              </li>
+              <motion.li variants={rise} className="bad">
+                <CountUp value={count("failed")} /> {t.failedCount}
+              </motion.li>
             )}
             {count("skipped") > 0 && (
-              <li className="muted">
-                <strong>{count("skipped")}</strong> {t.skippedCount}
-              </li>
+              <motion.li variants={rise} className="muted">
+                <CountUp value={count("skipped")} /> {t.skippedCount}
+              </motion.li>
             )}
-          </ul>
+          </motion.ul>
           {problems.length > 0 && (
-            <details>
+            <motion.details variants={rise}>
               <summary>{t.showProblems}</summary>
               <ul className="problems">
                 {problems.map((o) => (
@@ -235,10 +305,11 @@ export default function FolderTool({ limits }: { limits: Limits }) {
                   </li>
                 ))}
               </ul>
-            </details>
+            </motion.details>
           )}
-        </section>
+        </motion.section>
       )}
+      </AnimatePresence>
     </div>
   );
 }

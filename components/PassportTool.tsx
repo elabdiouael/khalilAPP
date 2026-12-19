@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FULL,
@@ -12,12 +13,16 @@ import {
   type Source,
 } from "../lib/image";
 import { LangSwitch, useT, type Dict } from "../lib/i18n";
+import { pop, rise, spring, stagger, swap } from "../lib/motion";
 import type { Limits } from "../lib/rules";
 import AnimatedWords, { split } from "./AnimatedWords";
 import CornerEditor from "./CornerEditor";
 import FolderTool from "./FolderTool";
 import HoloCard from "./HoloCard";
+import HoverFx from "./HoverFx";
+import IslamicBackground from "./IslamicBackground";
 import LimitsPanel, { useLimits } from "./LimitsPanel";
+import Signature from "./Signature";
 
 const formatBytes = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`;
@@ -43,37 +48,66 @@ export default function PassportTool() {
   const [mode, setMode] = useState<Mode>("single");
 
   return (
-    <main>
-      <header>
-        <LangSwitch />
-        <h1 key={lang}>
-          <AnimatedWords words={split(t.title)} />
-        </h1>
-        <p>{t.intro}</p>
-      </header>
+    <MotionConfig reducedMotion="user">
+      <main>
+        <IslamicBackground />
+        <HoverFx />
+        <Signature />
+        <motion.header initial="hidden" animate="show" variants={stagger(0.08)}>
+          <motion.div variants={rise}>
+            <LangSwitch />
+          </motion.div>
+          <h1 key={lang}>
+            <AnimatedWords words={split(t.title)} />
+          </h1>
+          <motion.p key={`intro-${lang}`} variants={rise} initial="hidden" animate="show" transition={{ delay: 0.35 }}>
+            {t.intro}
+          </motion.p>
+        </motion.header>
 
-      <div className="modes" role="group" aria-label={t.modesLabel}>
-        <button type="button" aria-pressed={mode === "single"} onClick={() => setMode("single")}>
-          {t.single}
-        </button>
-        <button type="button" aria-pressed={mode === "folder"} onClick={() => setMode("folder")}>
-          {t.folder}
-        </button>
-      </div>
-
-      <LimitsPanel drafts={drafts} update={update} reset={reset} />
-
-      {mode === "single" ? <SingleTool limits={limits} /> : <FolderTool limits={limits} />}
-
-      <section className="checks">
-        <h2>{t.checksTitle}</h2>
-        <ul>
-          {t.checks.map((line) => (
-            <li key={line}>{line}</li>
+        <motion.div
+          className="modes"
+          role="group"
+          aria-label={t.modesLabel}
+          initial="hidden"
+          animate="show"
+          variants={rise}
+          transition={{ delay: 0.2 }}
+        >
+          {(["single", "folder"] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
+              {mode === m && <motion.span layoutId="mode-pill" className="pill" transition={spring} />}
+              <span className="label">{m === "single" ? t.single : t.folder}</span>
+            </button>
           ))}
-        </ul>
-      </section>
-    </main>
+        </motion.div>
+
+        <LimitsPanel drafts={drafts} update={update} reset={reset} />
+
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={mode} variants={swap} initial="hidden" animate="show" exit="exit">
+            {mode === "single" ? <SingleTool limits={limits} /> : <FolderTool limits={limits} />}
+          </motion.div>
+        </AnimatePresence>
+
+        <motion.section
+          className="checks"
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: true, margin: "-60px" }}
+          variants={stagger(0.09)}
+        >
+          <motion.h2 variants={rise}>{t.checksTitle}</motion.h2>
+          <ul>
+            {t.checks.map((line) => (
+              <motion.li key={line} variants={rise}>
+                {line}
+              </motion.li>
+            ))}
+          </ul>
+        </motion.section>
+      </main>
+    </MotionConfig>
   );
 }
 
@@ -175,17 +209,19 @@ function SingleTool({ limits }: { limits: Limits }) {
         }}
       />
 
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      <AnimatePresence>
+        {error && (
+          <motion.p key="error" className="error" role="alert" variants={pop} initial="hidden" animate="show" exit="exit">
+            {error}
+          </motion.p>
+        )}
+      </AnimatePresence>
 
       {!source ? (
         <HoloCard active={dragging} loading={loading} onPick={() => picker.current?.click()} />
       ) : (
-        <div className="work">
-          <section className="stage" data-active={dragging || loading} aria-label={t.stageLabel}>
+        <motion.div className="work" initial="hidden" animate="show" variants={stagger(0.1)}>
+          <motion.section variants={rise} className="stage" data-active={dragging || loading} aria-label={t.stageLabel}>
             <p className="hint">{t.editorHint}</p>
             <CornerEditor canvas={source.canvas} quad={quad} onChange={setQuad} />
             <div className="tools">
@@ -205,12 +241,24 @@ function SingleTool({ limits }: { limits: Limits }) {
                 {loading ? t.opening : t.another}
               </button>
             </div>
-          </section>
+          </motion.section>
 
-          <section className="outcome" aria-label={t.outcomeLabel} aria-busy={working}>
+          <motion.section variants={rise} className="outcome" aria-label={t.outcomeLabel} aria-busy={working}>
             <div className="proof" data-stale={working}>
               {/* eslint-disable-next-line @next/next/no-img-element -- local blob URL */}
-              {result && <img src={result.url} alt={t.proofAlt} />}
+              <AnimatePresence mode="popLayout">
+                {result && (
+                  <motion.img
+                    key={result.url}
+                    src={result.url}
+                    alt={t.proofAlt}
+                    initial={{ opacity: 0, scale: 0.92, rotate: -2 }}
+                    animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={spring}
+                  />
+                )}
+              </AnimatePresence>
             </div>
 
             <dl>
@@ -235,15 +283,17 @@ function SingleTool({ limits }: { limits: Limits }) {
                 <p className="note">{t.untouched}</p>
               )}
               {warnings.length > 0 && (
-                <ul className="warnings">
+                <motion.ul className="warnings" initial="hidden" animate="show" variants={stagger(0.07)}>
                   {warnings.map((w) => (
-                    <li key={w}>{w}</li>
+                    <motion.li key={w} variants={rise}>
+                      {w}
+                    </motion.li>
                   ))}
-                </ul>
+                </motion.ul>
               )}
             </div>
-          </section>
-        </div>
+          </motion.section>
+        </motion.div>
       )}
     </div>
   );

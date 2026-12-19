@@ -1,4 +1,6 @@
 :root {
+  --gold: #b8862b;
+  --gold-soft: #e9cf94;
   --cover: #0c4a3b;
   --cover-deep: #083429;
   --ink: #15312a;
@@ -29,7 +31,77 @@ input {
 }
 
 button {
+  position: relative;
+  isolation: isolate;
   cursor: pointer;
+}
+
+/* GSAP hover: a light that follows the pointer, and an ink ripple on press. */
+.fx {
+  overflow: hidden;
+  will-change: transform;
+}
+
+.fx::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(
+    120px circle at var(--hx, 50%) var(--hy, 50%),
+    rgb(233 207 148 / 0.55),
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 250ms;
+  pointer-events: none;
+}
+
+.fx-on::before {
+  opacity: 1;
+}
+
+.fx-ripple {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(233 207 148 / 0.9), rgb(184 134 43 / 0.25) 60%, transparent 70%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Sliding selection pill (Framer Motion layoutId). */
+.pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(135deg, var(--cover), #136b55);
+  box-shadow: 0 6px 16px -8px var(--cover-deep), inset 0 0 0 1px rgb(233 207 148 / 0.35);
+}
+
+.label {
+  position: relative;
+}
+
+/* Section titles get a small eight-pointed star that turns on hover. */
+.limits h2::before,
+.checks h2::before {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-inline-end: 0.45em;
+  vertical-align: -0.05em;
+  background: var(--gold);
+  clip-path: polygon(50% 0, 61% 26%, 85% 15%, 74% 39%, 100% 50%, 74% 61%, 85% 85%, 61% 74%, 50% 100%, 39% 74%, 15% 85%, 26% 61%, 0 50%, 26% 39%, 15% 15%, 39% 26%);
+  transition: transform 700ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.limits:hover h2::before,
+.checks:hover h2::before {
+  transform: rotate(135deg) scale(1.2);
 }
 
 button:disabled {
@@ -39,6 +111,81 @@ button:disabled {
 :focus-visible {
   outline: 3px solid var(--stamp);
   outline-offset: 3px;
+}
+
+.pattern {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 900ms ease-out;
+}
+
+.pattern[data-ready="true"] {
+  opacity: 1;
+}
+
+/* "made by" badge: dots that scatter under the pointer. */
+.signature {
+  position: fixed;
+  bottom: 14px;
+  inset-inline-start: 14px;
+  z-index: 5;
+  width: 220px;
+  height: 40px;
+  border-radius: 999px;
+  background: rgb(248 251 250 / 0.9);
+  box-shadow: 0 0 0 1px var(--line), 0 10px 24px -16px var(--cover-deep);
+  cursor: crosshair;
+  transition: box-shadow 300ms, transform 400ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.signature:hover {
+  box-shadow: 0 0 0 1px var(--gold), 0 16px 30px -16px var(--cover-deep);
+  transform: translateY(-2px) scale(1.04);
+}
+
+.signature canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.signature-text {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--cover);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Once the dots are drawn, the text stays for screen readers only. */
+.signature[data-ready="true"] .signature-text {
+  opacity: 0;
+}
+
+@media (max-width: 600px) {
+  .signature {
+    bottom: 8px;
+    inset-inline-start: 8px;
+    transform: scale(0.82);
+    transform-origin: bottom left;
+  }
+
+  .signature:hover {
+    transform: scale(0.86);
+  }
+}
+
+main > :not(.pattern, .signature) {
+  position: relative;
+  z-index: 1;
 }
 
 main {
@@ -69,14 +216,19 @@ header {
   font-size: 0.875rem;
 }
 
+.lang button {
+  background: rgb(248 251 250 / 0.85);
+  transition: color 200ms, border-color 200ms;
+}
+
 .lang button[aria-pressed="true"] {
-  border-color: var(--cover);
-  background: var(--cover);
+  border-color: transparent;
   color: #fff;
 }
 
 .lang button:hover:not([aria-pressed="true"]) {
-  background: var(--paper);
+  border-color: var(--gold);
+  color: var(--cover);
 }
 
 /* Animated words: each one flies in, then a sheen keeps sweeping across. */
@@ -158,7 +310,8 @@ h1 {
 header p {
   max-width: 60ch;
   margin: 0;
-  color: var(--muted);
+  color: #3d564d;
+  font-size: 1.0625rem;
 }
 
 h2 {
@@ -393,12 +546,13 @@ h2 {
   min-height: 44px;
   padding: 6px 16px;
   border: 1px solid #ffffff80;
-  border-radius: 8px;
+  border-radius: 10px;
   background: none;
+  transition: border-color 200ms;
 }
 
 .tools button:hover:not(:disabled) {
-  background: var(--cover-deep);
+  border-color: var(--gold-soft);
 }
 
 .tools button:focus-visible {
@@ -461,21 +615,42 @@ dd span {
 }
 
 .download {
+  position: relative;
+  isolation: isolate;
   display: block;
   width: 100%;
-  padding: 12px 16px;
+  padding: 14px 16px;
   border: 0;
-  border-radius: 10px;
-  background: var(--cover);
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--cover) 0%, #136b55 55%, var(--cover-deep) 100%);
   color: #fff;
   font-size: 1.125rem;
   font-weight: 600;
   text-align: center;
   text-decoration: none;
+  box-shadow: 0 14px 28px -16px var(--cover-deep), inset 0 0 0 1px rgb(233 207 148 / 0.25);
+  overflow: hidden;
 }
 
-a.download:hover {
-  background: var(--cover-deep);
+/* A gold sheen sweeps across on hover. */
+.download::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 35%, rgb(233 207 148 / 0.55) 50%, transparent 65%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+.download:hover:not(:disabled)::after {
+  animation: sweep 900ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+@keyframes sweep {
+  to {
+    transform: translateX(120%);
+  }
 }
 
 .download:disabled {
@@ -504,6 +679,8 @@ a.download:hover {
 .checks {
   max-width: 70ch;
   margin-top: 56px;
+  padding: 22px 24px;
+  border-radius: 16px;
 }
 
 .checks ul {
@@ -524,37 +701,50 @@ a.download:hover {
   display: inline-flex;
   gap: 4px;
   margin-bottom: 24px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--paper);
+  padding: 5px;
+  border-radius: 14px;
+  background: rgb(248 251 250 / 0.92);
   box-shadow: 0 0 0 1px var(--line);
 }
 
 .modes button {
   min-height: 44px;
-  padding: 6px 20px;
+  padding: 6px 22px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: none;
   font-weight: 600;
+  transition: color 250ms;
 }
 
 .modes button[aria-pressed="true"] {
-  background: var(--cover);
   color: #fff;
 }
 
 .modes button:hover:not([aria-pressed="true"]) {
-  background: var(--desk);
+  color: var(--cover);
 }
 
 /* Limits */
+.limits,
+.progress,
+.summary details,
+.checks {
+  background: rgb(248 251 250 / 0.92);
+  box-shadow: 0 0 0 1px var(--line), 0 10px 30px -22px var(--cover-deep);
+  transition: box-shadow 300ms, transform 300ms;
+}
+
+.limits:hover,
+.checks:hover,
+.summary details:hover {
+  box-shadow: 0 0 0 1px var(--gold-soft), 0 18px 40px -24px var(--cover-deep);
+}
+
 .limits {
   margin-bottom: 32px;
-  padding: 20px;
-  border-radius: 14px;
-  background: var(--paper);
-  box-shadow: 0 0 0 1px var(--line);
+  padding: 22px;
+  border-radius: 16px;
 }
 
 .limits-head {
@@ -572,16 +762,17 @@ a.download:hover {
 
 .limits-head button {
   min-height: 40px;
-  padding: 4px 12px;
+  padding: 4px 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 999px;
   background: none;
   color: var(--cover);
   font-size: 0.875rem;
+  transition: border-color 200ms, color 200ms;
 }
 
 .limits-head button:hover:not(:disabled) {
-  background: var(--desk);
+  border-color: var(--gold);
 }
 
 .limits-head button:disabled {
@@ -597,23 +788,55 @@ a.download:hover {
 .limits-grid label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   color: var(--muted);
   font-size: 0.875rem;
+  font-weight: 500;
+  transition: color 200ms;
+}
+
+.limits-grid label:focus-within {
+  color: var(--cover);
 }
 
 .field {
+  position: relative;
   display: flex;
   align-items: center;
-  min-height: 44px;
-  border: 1px solid #6d877e;
-  border-radius: 8px;
+  min-height: 46px;
+  border: 1px solid #8fa79f;
+  border-radius: 10px;
   background: #fff;
+  transition: border-color 200ms, box-shadow 250ms, transform 250ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.field:hover {
+  border-color: var(--cover);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px -14px var(--cover-deep);
 }
 
 .field:focus-within {
-  outline: 3px solid var(--stamp);
-  outline-offset: 2px;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 4px rgb(233 207 148 / 0.55), 0 10px 22px -16px var(--cover-deep);
+  transform: translateY(-2px);
+}
+
+/* A gold line that grows under the field while typing. */
+.field::after {
+  content: "";
+  position: absolute;
+  inset-inline: 10px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--gold), var(--stamp));
+  transform: scaleX(0);
+  transition: transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.field:focus-within::after {
+  transform: scaleX(1);
 }
 
 .field input {
@@ -632,7 +855,7 @@ a.download:hover {
 }
 
 .field > span {
-  padding: 0 10px;
+  padding: 0 12px;
   color: var(--muted);
   font-size: 0.8125rem;
 }
@@ -661,16 +884,58 @@ a.download:hover {
 }
 
 .dropzone {
+  --ant: var(--cover);
+  position: relative;
   padding: clamp(20px, 4vw, 36px);
-  border: 2px dashed var(--cover);
   border-radius: 18px;
-  background: var(--paper);
-  transition: background 150ms;
+  /* Dashed border drawn with gradients, so the dashes can march. */
+  background:
+    linear-gradient(90deg, var(--ant) 50%, transparent 0) repeat-x top / 16px 2px,
+    linear-gradient(90deg, var(--ant) 50%, transparent 0) repeat-x bottom / 16px 2px,
+    linear-gradient(0deg, var(--ant) 50%, transparent 0) repeat-y left / 2px 16px,
+    linear-gradient(0deg, var(--ant) 50%, transparent 0) repeat-y right / 2px 16px,
+    rgb(248 251 250 / 0.94);
+  box-shadow: 0 14px 36px -26px var(--cover-deep);
+  transition: box-shadow 300ms;
+}
+
+.dropzone:hover,
+.dropzone[data-active="true"] {
+  --ant: var(--gold);
+  animation: ants 0.6s linear infinite;
+  box-shadow: 0 22px 44px -26px var(--cover-deep);
 }
 
 .dropzone[data-active="true"] {
-  background: #fff;
-  border-color: var(--stamp);
+  --ant: var(--stamp);
+  background-color: #fff;
+}
+
+@keyframes ants {
+  to {
+    background-position:
+      16px 0,
+      -16px 100%,
+      0 -16px,
+      100% 16px,
+      0 0;
+  }
+}
+
+.folder-icon {
+  display: block;
+  width: 48px;
+  height: 40px;
+  margin-bottom: 12px;
+  overflow: visible;
+}
+
+.folder-back {
+  fill: #1f8a6d;
+}
+
+.folder-front {
+  fill: var(--cover);
 }
 
 .dropzone-title {
@@ -701,23 +966,26 @@ a.download:hover {
 }
 
 .actions button {
-  min-height: 44px;
-  padding: 6px 18px;
+  min-height: 46px;
+  padding: 6px 20px;
   border: 1px solid var(--cover);
-  border-radius: 10px;
-  background: none;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.6);
   color: var(--cover);
   font-weight: 600;
+  transition: border-color 200ms, box-shadow 250ms;
 }
 
 .actions button.primary {
-  background: var(--cover);
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--cover), #136b55);
   color: #fff;
+  box-shadow: 0 10px 20px -12px var(--cover-deep);
 }
 
 .actions button:hover:not(:disabled) {
-  background: var(--cover-deep);
-  color: #fff;
+  border-color: var(--gold);
+  box-shadow: 0 12px 24px -14px var(--cover-deep);
 }
 
 .actions button:disabled {
@@ -729,8 +997,6 @@ a.download:hover {
   gap: 8px;
   padding: 16px 20px;
   border-radius: 14px;
-  background: var(--paper);
-  box-shadow: 0 0 0 1px var(--line);
 }
 
 .progress-line {
@@ -745,15 +1011,36 @@ a.download:hover {
   min-height: 40px;
   padding: 4px 14px;
   border: 1px solid var(--stamp);
-  border-radius: 8px;
+  border-radius: 999px;
   background: none;
   color: var(--stamp);
 }
 
-.progress progress {
-  width: 100%;
+.bar {
   height: 10px;
-  accent-color: var(--cover);
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(169 192 186 / 0.45);
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--cover), #1f8a6d, var(--gold));
+  background-size: 200% 100%;
+  transform-origin: left;
+  animation: flow 1.4s linear infinite;
+}
+
+[dir="rtl"] .bar-fill {
+  transform-origin: right;
+}
+
+@keyframes flow {
+  to {
+    background-position: -200% 0;
+  }
 }
 
 .current {
@@ -792,8 +1079,6 @@ a.download:hover {
 .summary details {
   padding: 12px 16px;
   border-radius: 12px;
-  background: var(--paper);
-  box-shadow: 0 0 0 1px var(--line);
 }
 
 .summary summary {
@@ -854,5 +1139,11 @@ a.download:hover {
 
   .page {
     transform: none;
+  }
+
+  .dropzone:hover,
+  .dropzone[data-active="true"],
+  .bar-fill {
+    animation: none;
   }
 }

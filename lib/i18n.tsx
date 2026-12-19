@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { createContext, useContext, useEffect, useState } from "react";
 
 export type Lang = "ar" | "es";
@@ -224,7 +225,10 @@ export function LangSwitch() {
     <div className="lang" role="group" aria-label="Language / اللغة">
       {(Object.keys(DICTS) as Lang[]).map((l) => (
         <button key={l} type="button" lang={l} aria-pressed={lang === l} onClick={() => setLang(l)}>
-          {DICTS[l].langName}
+          {lang === l && (
+            <motion.span layoutId="lang-pill" className="pill" transition={{ type: "spring", stiffness: 420, damping: 32 }} />
+          )}
+          <span className="label">{DICTS[l].langName}</span>
         </button>
       ))}
     </div>

@@ -1,7 +1,9 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { useT } from "../lib/i18n";
+import { pop, rise, stagger } from "../lib/motion";
 import { DEFAULT_LIMITS, checkLimits, isUsable, type LimitError, type Limits } from "../lib/rules";
 
 const STORAGE_KEY = "limits";
@@ -96,16 +98,22 @@ export default function LimitsPanel({
   const isDefault = same(parse(drafts), DEFAULT_LIMITS);
 
   return (
-    <section className="limits" aria-labelledby="limits-title">
-      <div className="limits-head">
+    <motion.section
+      className="limits"
+      aria-labelledby="limits-title"
+      initial="hidden"
+      animate="show"
+      variants={stagger(0.05, 0.25)}
+    >
+      <motion.div className="limits-head" variants={rise}>
         <h2 id="limits-title">{t.limitsTitle}</h2>
         <button type="button" onClick={reset} disabled={isDefault}>
           {t.limitsReset}
         </button>
-      </div>
+      </motion.div>
       <div className="limits-grid">
         {FIELDS.map(({ key, unit }) => (
-          <label key={key}>
+          <motion.label key={key} variants={rise}>
             {t[key]}
             <span className="field" dir="ltr">
               <input
@@ -118,17 +126,27 @@ export default function LimitsPanel({
               />
               <span>{unit}</span>
             </span>
-            {errors[key] && (
-              <span className="field-error" id={`${key}-error`}>
-                {message(errors[key])}
-              </span>
-            )}
-          </label>
+            <AnimatePresence>
+              {errors[key] && (
+                <motion.span
+                  key="error"
+                  className="field-error"
+                  id={`${key}-error`}
+                  variants={pop}
+                  initial="hidden"
+                  animate="show"
+                  exit="exit"
+                >
+                  {message(errors[key])}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </motion.label>
         ))}
       </div>
-      <p className="limits-note">
+      <motion.p className="limits-note" variants={rise}>
         <bdi dir="ltr">1000 KB = 1 MB</bdi>. {t.limitsNote}
-      </p>
-    </section>
+      </motion.p>
+    </motion.section>
   );
 }
