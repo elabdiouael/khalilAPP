@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   FULL,
   adapt,
@@ -15,9 +15,13 @@ import {
 import { LangSwitch, useT, type Dict } from "../lib/i18n";
 import { pop, rise, spring, stagger, swap } from "../lib/motion";
 import type { Limits } from "../lib/rules";
+import { detectPlatform, shareImage, shareableFile, type Platform } from "../lib/save";
 import AnimatedWords, { split } from "./AnimatedWords";
 import CornerEditor from "./CornerEditor";
+import CountUp from "./CountUp";
+import Flourish from "./Flourish";
 import FolderTool from "./FolderTool";
+import Frame from "./Frame";
 import HoloCard from "./HoloCard";
 import HoverFx from "./HoverFx";
 import IslamicBackground from "./IslamicBackground";
@@ -59,10 +63,11 @@ export default function PassportTool() {
           </motion.div>
           <h1 key={lang}>
             <AnimatedWords words={split(t.title)} />
+            <Flourish />
           </h1>
-          <motion.p key={`intro-${lang}`} variants={rise} initial="hidden" animate="show" transition={{ delay: 0.35 }}>
-            {t.intro}
-          </motion.p>
+          <p key={`intro-${lang}`} className="intro">
+            <AnimatedWords words={split(t.intro)} variant="soft" delay={650} />
+          </p>
         </motion.header>
 
         <motion.div
@@ -97,7 +102,10 @@ export default function PassportTool() {
           viewport={{ once: true, margin: "-60px" }}
           variants={stagger(0.09)}
         >
-          <motion.h2 variants={rise}>{t.checksTitle}</motion.h2>
+          <Frame />
+          <h2 key={lang}>
+            <AnimatedWords words={split(t.checksTitle)} variant="mask" />
+          </h2>
           <ul>
             {t.checks.map((line) => (
               <motion.li key={line} variants={rise}>
@@ -222,7 +230,10 @@ function SingleTool({ limits }: { limits: Limits }) {
       ) : (
         <motion.div className="work" initial="hidden" animate="show" variants={stagger(0.1)}>
           <motion.section variants={rise} className="stage" data-active={dragging || loading} aria-label={t.stageLabel}>
-            <p className="hint">{t.editorHint}</p>
+            <Frame tone="dark" />
+            <p className="hint">
+              <AnimatedWords key={t.editorHint} words={split(t.editorHint)} variant="soft" />
+            </p>
             <CornerEditor canvas={source.canvas} quad={quad} onChange={setQuad} />
             <div className="tools">
               <button
@@ -244,6 +255,7 @@ function SingleTool({ limits }: { limits: Limits }) {
           </motion.section>
 
           <motion.section variants={rise} className="outcome" aria-label={t.outcomeLabel} aria-busy={working}>
+            <Frame />
             <div className="proof" data-stale={working}>
               {/* eslint-disable-next-line @next/next/no-img-element -- local blob URL */}
               <AnimatePresence mode="popLayout">
@@ -262,21 +274,13 @@ function SingleTool({ limits }: { limits: Limits }) {
             </div>
 
             <dl>
-              <Measure name={t.width} value={result && `${result.width} px`} rule={t.range(limits.minWidth, limits.maxWidth)} />
-              <Measure name={t.height} value={result && `${result.height} px`} rule={t.range(limits.minHeight, limits.maxHeight)} />
-              <Measure name={t.size} value={result && formatBytes(result.blob.size)} rule={t.upTo(limits.maxKB)} />
-              <Measure name={t.format} value={result && result.extension.toUpperCase()} rule={t.formats} />
+              <Measure name={t.width} value={result && <><CountUp value={result.width} /> px</>} rule={t.range(limits.minWidth, limits.maxWidth)} />
+              <Measure name={t.height} value={result && <><CountUp value={result.height} /> px</>} rule={t.range(limits.minHeight, limits.maxHeight)} />
+              <Measure name={t.size} value={result && sizeValue(result.blob.size)} rule={t.upTo(limits.maxKB)} />
+              <Measure name={t.format} value={result && <strong>{result.extension.toUpperCase()}</strong>} rule={t.formats} />
             </dl>
 
-            {result && !working ? (
-              <a className="download" href={result.url} download={`passport.${result.extension}`}>
-                {t.download}
-              </a>
-            ) : (
-              <button type="button" className="download" disabled>
-                {working ? t.adjusting : t.download}
-              </button>
-            )}
+            <SaveAction result={working ? null : result} working={working} />
 
             <div aria-live="polite">
               {result?.untouched && (
@@ -299,7 +303,67 @@ function SingleTool({ limits }: { limits: Limits }) {
   );
 }
 
-function Measure({ name, value, rule }: { name: string; value: string | null; rule: string }) {
+const sizeValue = (bytes: number) =>
+  bytes >= 1_000_000 ? <strong>{formatBytes(bytes)}</strong> : <><CountUp value={Math.max(1, Math.round(bytes / 1000))} /> KB</>;
+
+const noSubscribe = () => () => {};
+const usePlatform = () => useSyncExternalStore<Platform>(noSubscribe, detectPlatform, () => "other");
+
+/**
+ * The save button. On iPhone and iPad it opens the share sheet, whose "Save Image" puts the
+ * photo in Photos; elsewhere it is a plain download (on Android that lands in the gallery).
+ */
+function SaveAction({ result, working }: { result: (Result & { url: string }) | null; working: boolean }) {
+  const { t } = useT();
+  const platform = usePlatform();
+  const [failed, setFailed] = useState(false);
+  const name = result ? `passport.${result.extension}` : "";
+  const ios = platform === "ios";
+  // Only offer "Save to Photos" where this browser can really hand the file to the share sheet.
+  const file = useMemo(() => (ios && result ? shareableFile(result.blob, name) : null), [ios, result, name]);
+
+  if (!result) {
+    return (
+      <button type="button" className="download" disabled>
+        {working ? t.adjusting : ios ? t.saveToPhotos : t.download}
+      </button>
+    );
+  }
+
+  return (
+    <>
+      <motion.a
+        key={result.url}
+        className="download ready"
+        href={result.url}
+        download={name}
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={spring}
+        onClick={(e) => {
+          if (!file) return; // No share sheet here: the normal download runs.
+          e.preventDefault();
+          setFailed(false);
+          void shareImage(file).then((outcome) => setFailed(outcome === "failed"));
+        }}
+      >
+        <svg className="download-icon" viewBox="0 0 24 24" aria-hidden="true">
+          {file ? (
+            <path pathLength={1} d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" />
+          ) : (
+            <path pathLength={1} d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          )}
+        </svg>
+        <span>{file ? t.saveToPhotos : t.download}</span>
+      </motion.a>
+      {(file || platform === "android") && (
+        <p className="save-hint">{failed ? t.saveFallback : file ? t.iosHint : t.androidHint}</p>
+      )}
+    </>
+  );
+}
+
+function Measure({ name, value, rule }: { name: string; value: React.ReactNode; rule: string }) {
   return (
     <div>
       <dt>{name}</dt>

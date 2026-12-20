@@ -6,6 +6,7 @@ import { fromDrop, fromInput, isImage, processAll, rootName, type Entry, type Ou
 import { useT } from "../lib/i18n";
 import { pop, rise, soft, spring, stagger } from "../lib/motion";
 import CountUp from "./CountUp";
+import Frame from "./Frame";
 import type { Limits } from "../lib/rules";
 
 const formatBytes = (n: number) =>
@@ -148,6 +149,7 @@ export default function FolderTool({ limits }: { limits: Limits }) {
           }
         }}
       >
+        <Frame />
         <motion.svg
           className="folder-icon"
           viewBox="0 0 48 40"

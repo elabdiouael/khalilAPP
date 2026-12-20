@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useT } from "../lib/i18n";
 import { pop, rise, stagger } from "../lib/motion";
 import { DEFAULT_LIMITS, checkLimits, isUsable, type LimitError, type Limits } from "../lib/rules";
+import AnimatedWords, { split } from "./AnimatedWords";
+import Frame from "./Frame";
 
 const STORAGE_KEY = "limits";
 
@@ -105,8 +107,11 @@ export default function LimitsPanel({
       animate="show"
       variants={stagger(0.05, 0.25)}
     >
+      <Frame />
       <motion.div className="limits-head" variants={rise}>
-        <h2 id="limits-title">{t.limitsTitle}</h2>
+        <h2 id="limits-title" key={t.limitsTitle}>
+          <AnimatedWords words={split(t.limitsTitle)} variant="mask" />
+        </h2>
         <button type="button" onClick={reset} disabled={isDefault}>
           {t.limitsReset}
         </button>

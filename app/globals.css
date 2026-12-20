@@ -236,7 +236,11 @@ header {
   display: inline;
 }
 
-.word {
+.word-box {
+  display: inline-block;
+}
+
+.ink .word {
   display: inline-block;
   padding-block: 0.05em;
   background: linear-gradient(
@@ -256,11 +260,48 @@ header {
     sheen 5s calc(1.2s + var(--i) * 180ms) linear infinite;
 }
 
-.page:hover .word {
+.page:hover .ink .word {
   animation:
     fly 900ms calc(var(--d, 0ms) + var(--i) * 110ms) cubic-bezier(0.16, 1, 0.3, 1) both,
     sheen 1.6s calc(var(--i) * 120ms) linear infinite,
     hop 700ms calc(var(--i) * 90ms) cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+/* Nothing moves until the words are on screen. */
+.words:not([data-play]) .word {
+  animation-play-state: paused;
+}
+
+/* Body text: each word rises out of a blur. */
+.soft .word {
+  display: inline-block;
+  animation: blurin 750ms calc(var(--d, 0ms) + var(--i) * 38ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes blurin {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(0.45em);
+  }
+}
+
+/* Headings: each word slides up from behind its own bottom edge. */
+.mask .word-box {
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+  clip-path: inset(-60% -12% 0 -12%);
+}
+
+.mask .word {
+  display: inline-block;
+  animation: unmask 850ms calc(var(--d, 0ms) + var(--i) * 95ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes unmask {
+  from {
+    transform: translateY(115%) rotate(5deg);
+  }
 }
 
 @keyframes fly {
@@ -305,6 +346,306 @@ h1 {
   font-weight: 700;
   line-height: 1.35;
   text-wrap: balance;
+}
+
+.flourish {
+  display: block;
+  width: min(320px, 72%);
+  height: auto;
+  margin-top: 4px;
+  overflow: visible;
+}
+
+.flourish-line {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1.2s 0.75s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+.flourish-star {
+  fill: var(--gold);
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0) rotate(-180deg);
+  animation: starpop 800ms 1.55s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+}
+
+h1:hover .flourish-star {
+  animation: spin 1.4s cubic-bezier(0.3, 1.3, 0.5, 1);
+  transform: none;
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes starpop {
+  to {
+    transform: none;
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(-360deg) scale(1.3);
+  }
+}
+
+/* Section titles: a gold rule draws under them once their words are in. */
+.limits h2,
+.checks h2 {
+  position: relative;
+  padding-bottom: 6px;
+}
+
+.limits h2::after,
+.checks h2::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 0;
+  width: 3.5em;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--gold), var(--gold-soft), transparent);
+  transform: scaleX(0);
+  transform-origin: var(--start, left);
+  transition: transform 900ms 450ms cubic-bezier(0.65, 0, 0.35, 1), width 500ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+[dir="rtl"] .limits h2::after,
+[dir="rtl"] .checks h2::after {
+  --start: right;
+  background: linear-gradient(270deg, var(--gold), var(--gold-soft), transparent);
+}
+
+.limits h2:has([data-play])::after,
+.checks h2:has([data-play])::after {
+  transform: none;
+}
+
+.limits:hover h2::after,
+.checks:hover h2::after {
+  width: 6em;
+  transition-delay: 0ms;
+}
+
+.checks ul {
+  list-style: none;
+}
+
+.checks li {
+  position: relative;
+}
+
+.checks li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -1.25em;
+  top: 0.62em;
+  width: 0.62em;
+  height: 0.62em;
+  background: var(--gold);
+  clip-path: polygon(50% 0, 61% 26%, 85% 15%, 74% 39%, 100% 50%, 74% 61%, 85% 85%, 61% 74%, 50% 100%, 39% 74%, 15% 85%, 26% 61%, 0 50%, 26% 39%, 15% 15%, 39% 26%);
+  transition: transform 600ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.checks li:hover::before {
+  transform: rotate(90deg) scale(1.35);
+}
+
+/* Manuscript frame: an inner gold rule and four corner ornaments. */
+.limits,
+.stage,
+.outcome,
+.checks,
+.dropzone {
+  position: relative;
+  isolation: isolate;
+}
+
+.frame {
+  position: absolute;
+  inset: 6px;
+  z-index: -1;
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(184 134 43 / 0.42);
+  border-radius: inherit;
+  clip-path: inset(0 100% 100% 0);
+  transition: clip-path 1.3s 0.15s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+[dir="rtl"] .frame::before {
+  clip-path: inset(0 0 100% 100%);
+}
+
+.frame[data-tone="dark"]::before {
+  border-color: rgb(233 207 148 / 0.32);
+}
+
+.frame[data-in="true"]::before {
+  clip-path: inset(0 0 0 0);
+}
+
+.frame-corner {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  overflow: visible;
+  fill: none;
+  transition: transform 500ms cubic-bezier(0.3, 1.6, 0.5, 1), filter 400ms;
+}
+
+.frame-corner.tl {
+  top: -3px;
+  left: -3px;
+}
+
+.frame-corner.tr {
+  top: -3px;
+  right: -3px;
+  scale: -1 1;
+}
+
+.frame-corner.br {
+  right: -3px;
+  bottom: -3px;
+  scale: -1 -1;
+}
+
+.frame-corner.bl {
+  bottom: -3px;
+  left: -3px;
+  scale: 1 -1;
+}
+
+.frame-corner .draw {
+  stroke: var(--gold);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 1s 0.1s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.frame-corner .thin {
+  stroke-width: 1;
+  opacity: 0.7;
+  transition-delay: 0.4s;
+}
+
+.frame[data-tone="dark"] .draw {
+  stroke: var(--gold-soft);
+}
+
+.frame-corner .star {
+  fill: var(--gold);
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0) rotate(-120deg);
+  transition: transform 700ms 0.7s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.frame[data-tone="dark"] .star {
+  fill: var(--gold-soft);
+}
+
+.frame[data-in="true"] .draw {
+  stroke-dashoffset: 0;
+}
+
+.frame[data-in="true"] .star {
+  transform: none;
+}
+
+:is(.limits, .stage, .outcome, .checks, .dropzone):hover .frame-corner {
+  filter: drop-shadow(0 0 4px rgb(233 207 148 / 0.9));
+}
+
+:is(.limits, .stage, .outcome, .checks, .dropzone):hover .frame-corner.tl {
+  transform: translate(-3px, -3px);
+}
+
+:is(.limits, .stage, .outcome, .checks, .dropzone):hover .frame-corner.tr {
+  transform: translate(3px, -3px);
+}
+
+:is(.limits, .stage, .outcome, .checks, .dropzone):hover .frame-corner.br {
+  transform: translate(3px, 3px);
+}
+
+:is(.limits, .stage, .outcome, .checks, .dropzone):hover .frame-corner.bl {
+  transform: translate(-3px, 3px);
+}
+
+:is(.limits, .stage, .outcome, .checks, .dropzone):hover .frame-corner .star {
+  transform: rotate(90deg) scale(1.2);
+  transition-delay: 0s;
+}
+
+.outcome {
+  padding: 24px 22px;
+  border-radius: 18px;
+}
+
+/* The save button: its icon draws in, and it glows once when the photo is ready. */
+.download.ready {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  animation: ready-glow 1.6s 0.2s ease-out;
+}
+
+.download-icon {
+  width: 1.3em;
+  height: 1.3em;
+  flex: none;
+  fill: none;
+  stroke: var(--gold-soft);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.download-icon path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 700ms 0.2s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+@keyframes ready-glow {
+  0% {
+    box-shadow: 0 14px 28px -16px var(--cover-deep), 0 0 0 0 rgb(184 134 43 / 0.7);
+  }
+  100% {
+    box-shadow: 0 14px 28px -16px var(--cover-deep), 0 0 0 16px rgb(184 134 43 / 0);
+  }
+}
+
+.save-hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
+dd strong {
+  font-weight: 600;
 }
 
 header p {
@@ -463,7 +804,7 @@ h2 {
 }
 
 .stage {
-  padding: 20px;
+  padding: 24px;
   border-radius: 18px;
   background: var(--cover);
   color: #fff;
@@ -679,7 +1020,7 @@ dd span {
 .checks {
   max-width: 70ch;
   margin-top: 56px;
-  padding: 22px 24px;
+  padding: 26px 28px;
   border-radius: 16px;
 }
 
@@ -727,6 +1068,7 @@ dd span {
 
 /* Limits */
 .limits,
+.outcome,
 .progress,
 .summary details,
 .checks {
@@ -736,6 +1078,7 @@ dd span {
 }
 
 .limits:hover,
+.outcome:hover,
 .checks:hover,
 .summary details:hover {
   box-shadow: 0 0 0 1px var(--gold-soft), 0 18px 40px -24px var(--cover-deep);
@@ -743,7 +1086,7 @@ dd span {
 
 .limits {
   margin-bottom: 32px;
-  padding: 22px;
+  padding: 26px;
   border-radius: 16px;
 }
 
@@ -886,7 +1229,7 @@ dd span {
 .dropzone {
   --ant: var(--cover);
   position: relative;
-  padding: clamp(20px, 4vw, 36px);
+  padding: clamp(26px, 4vw, 38px);
   border-radius: 18px;
   /* Dashed border drawn with gradients, so the dashes can march. */
   background:
@@ -1133,8 +1476,22 @@ dd span {
 
   .word,
   .page:hover .word,
-  .invite-hint {
+  .invite-hint,
+  .flourish-line,
+  .flourish-star,
+  h1:hover .flourish-star,
+  .download.ready,
+  .download-icon path {
     animation: none;
+  }
+
+  .flourish-line,
+  .download-icon path {
+    stroke-dashoffset: 0;
+  }
+
+  .flourish-star {
+    transform: none;
   }
 
   .page {
